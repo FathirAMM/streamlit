@@ -46,15 +46,39 @@ st.markdown("""
         font-weight: bold;
         color: #ffc107;
     }
+    .upload-section {
+        background-color: #f8f9fa;
+        padding: 1rem;
+        border-radius: 0.5rem;
+        border: 1px solid #dee2e6;
+        margin-bottom: 1rem;
+    }
 </style>
 """, unsafe_allow_html=True)
 
 @st.cache_data
-def load_data(file_path):
-    """Load and preprocess the CSV data"""
+def load_data_from_file(file_path):
+    """Load and preprocess data from file path"""
     try:
         df = pd.read_csv(file_path)
-        
+        return preprocess_data(df)
+    except Exception as e:
+        st.error(f"Error loading data from file: {e}")
+        return None
+
+@st.cache_data
+def load_data_from_upload(uploaded_file):
+    """Load and preprocess data from uploaded file"""
+    try:
+        df = pd.read_csv(uploaded_file)
+        return preprocess_data(df)
+    except Exception as e:
+        st.error(f"Error loading uploaded data: {e}")
+        return None
+
+def preprocess_data(df):
+    """Common data preprocessing function"""
+    try:
         # Clean column names
         df.columns = df.columns.str.strip()
         
@@ -89,7 +113,7 @@ def load_data(file_path):
         
         return df
     except Exception as e:
-        st.error(f"Error loading data: {e}")
+        st.error(f"Error preprocessing data: {e}")
         return None
 
 def create_summary_stats(df):
@@ -192,28 +216,74 @@ def main():
     st.markdown('<h1 class="main-header">🔧 Tool Call Analysis Dashboard</h1>', unsafe_allow_html=True)
     
     # Sidebar for file selection and filters
-    st.sidebar.header("Configuration")
+    st.sidebar.header("Data Source")
     
-    # File path input
-    file_path = st.sidebar.text_input(
-        "CSV File Path", 
-        value="tool_call_results/Tool Testing Framework Results @ 08.19.csv",
-        help="Enter the path to your CSV file"
+    # File upload section with improved styling
+    st.sidebar.markdown('<div class="upload-section">', unsafe_allow_html=True)
+    st.sidebar.subheader("📁 Upload CSV File")
+    uploaded_file = st.sidebar.file_uploader(
+        "Choose a CSV file", 
+        type="csv",
+        help="Upload your tool call analysis CSV file"
+    )
+    st.sidebar.markdown('</div>', unsafe_allow_html=True)
+    
+    # File path fallback
+    st.sidebar.subheader("📂 Or Use File Path")
+    use_file_path = st.sidebar.checkbox(
+        "Use file path instead", 
+        value=False,
+        help="Check this to use a file path instead of upload"
     )
     
-    # Check if file exists
-    if not os.path.exists(file_path):
-        st.error(f"File not found: {file_path}")
-        st.info("Please check the file path and make sure the file exists.")
+    df = None
+    
+    if uploaded_file is not None and not use_file_path:
+        # Load data from uploaded file
+        st.sidebar.success(f"✅ File uploaded: {uploaded_file.name}")
+        df = load_data_from_upload(uploaded_file)
+        
+    elif use_file_path:
+        # File path input (fallback option)
+        file_path = st.sidebar.text_input(
+            "CSV File Path", 
+            value="tool_call_results/Tool Testing Framework Results @ 08.19.csv",
+            help="Enter the path to your CSV file"
+        )
+        
+        # Check if file exists
+        if os.path.exists(file_path):
+            st.sidebar.success(f"✅ File found: {os.path.basename(file_path)}")
+            df = load_data_from_file(file_path)
+        else:
+            st.sidebar.error(f"❌ File not found: {file_path}")
+            st.error(f"File not found: {file_path}")
+            st.info("Please check the file path and make sure the file exists, or upload a file using the upload option above.")
+    else:
+        # No file selected
+        st.info("👆 Please upload a CSV file using the sidebar or check 'Use file path instead' to enter a file path.")
+        st.markdown("""
+        ### Expected CSV Format
+        Your CSV file should contain columns like:
+        - `Tested Language` - Programming language being tested
+        - `Expected Tool Call` - Name of the tool being called
+        - `Tool Call Matched` - TRUE/FALSE indicating success
+        - `Timed Out` - Yes/No indicating if the call timed out
+        - `Timestamp` - When the test was performed
+        """)
         return
     
-    # Load data
-    df = load_data(file_path)
-    if df is None:
+    if df is None or len(df) == 0:
+        st.warning("No valid data loaded. Please check your file.")
         return
+    
+    # Display data info
+    st.sidebar.markdown("---")
+    st.sidebar.subheader("📊 Data Info")
+    st.sidebar.info(f"**Rows:** {len(df)}\n**Columns:** {len(df.columns)}")
     
     # Sidebar filters
-    st.sidebar.subheader("Filters")
+    st.sidebar.subheader("🔍 Filters")
     
     # Language filter
     if 'Tested Language' in df.columns:
